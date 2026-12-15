@@ -68,7 +68,12 @@ spec:
           # pushed image passed (it does not see bundled JavaScript: the proof is the served bundle, checked on LAN
           # by 20261213Linux2). Digest read back from the registry (:06c24184).
           # Rollback = @sha256:b66bd851ca288b63294c003b63f6206f71da0659268fd473a66145cd9565d15d
-          image: docker.io/roguerzzz123/queryskiff-jvm@sha256:0cc8f423a9d1be0d50b66153d3b13b88c37484b11b2a28b48b65a2f3d6182da2
+          # 2026-12-15 (HEL-1020, security): pipeline 5122 (714ed55): the DuckDB httpfs extension is fetched over https
+          # at build time, checked against a pinned sha256 and placed in the directory the driver reads, so the app
+          # never downloads an unverified extension at run time. Artifact scan job 35146 on the pushed image passed;
+          # digest read back from the registry (:714ed55c6e39...).
+          # Rollback = @sha256:0cc8f423a9d1be0d50b66153d3b13b88c37484b11b2a28b48b65a2f3d6182da2
+          image: docker.io/roguerzzz123/queryskiff-jvm@sha256:93f1735bc8e9f5adf32c6591b21ac2482214d1e1c33356de7ef5a4e1d7290d9f
           # IfNotPresent is correct with a digest: the digest IS the identity, so
           # a re-pull can only ever fetch the same bytes. Always would just add a
           # registry round-trip per restart.
