@@ -63,7 +63,12 @@ spec:
           # base's apt / libapt-pkg7.0 fix (2 fixable HIGH -> 0). Artifact scan job 24589 passed; digest read
           # back from the registry (:5357c393).
           # Rollback = @sha256:8e51a471f502608c4b52b26f02580016d24636166469c38d17d373bcbfc38ee9
-          image: docker.io/roguerzzz123/queryskiff-jvm@sha256:b66bd851ca288b63294c003b63f6206f71da0659268fd473a66145cd9565d15d
+          # 2026-12-15 (HEL-1019, security): pipeline 5108 (06c2418): Monaco is bundled with a pinned dompurify
+          # 3.5.1 (CVE-2026-144292; was 3.4.17, with Monaco loaded from the CDN). Artifact scan job 35059 on the
+          # pushed image passed (it does not see bundled JavaScript: the proof is the served bundle, checked on LAN
+          # by 20261213Linux2). Digest read back from the registry (:06c24184).
+          # Rollback = @sha256:b66bd851ca288b63294c003b63f6206f71da0659268fd473a66145cd9565d15d
+          image: docker.io/roguerzzz123/queryskiff-jvm@sha256:0cc8f423a9d1be0d50b66153d3b13b88c37484b11b2a28b48b65a2f3d6182da2
           # IfNotPresent is correct with a digest: the digest IS the identity, so
           # a re-pull can only ever fetch the same bytes. Always would just add a
           # registry round-trip per restart.
