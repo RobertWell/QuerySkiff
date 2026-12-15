@@ -245,6 +245,13 @@ build-image:
       docker run --rm --entrypoint sh "$IMAGE:$TAG" -c \
         'test -f /app/quarkus-run.jar || test -d /app/lib' \
         && echo "    image layout ok"
+      # HEL-1020: the httpfs extension in the image hashes to the sha256 pinned in pom.xml
+      V=$(sed -n 's:.*<duckdb.version>\([^<]*\)</duckdb.version>.*:\1:p' backend-jvm/pom.xml | head -n 1)
+      P=$(sed -n 's:.*<duckdb.platform>\([^<]*\)</duckdb.platform>.*:\1:p' backend-jvm/pom.xml | head -n 1)
+      PIN=$(sed -n 's:.*<duckdb.httpfs.sha256>\([^<]*\)</duckdb.httpfs.sha256>.*:\1:p' backend-jvm/pom.xml | head -n 1)
+      docker run --rm --entrypoint sh "$IMAGE:$TAG" -c \
+        "echo '$PIN  /root/.duckdb/extensions/v$V/$P/httpfs.duckdb_extension' | sha256sum -c -" \
+        || { echo "the image's httpfs extension is not the pinned one; refusing to push"; exit 1; }
       docker run -d --name qs-smoke -p 5400:5400 "$IMAGE:$TAG" >/dev/null
       ok=0; for i in $(seq 1 30); do
         docker logs qs-smoke 2>&1 | grep -q "started in" && { ok=1; break; }

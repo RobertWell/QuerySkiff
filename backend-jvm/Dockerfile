@@ -27,6 +27,12 @@ COPY backend-jvm/src ./src
 COPY --from=frontend /fe-dist ./src/main/resources/META-INF/resources/queryskiff
 RUN mvn -q -B -DskipTests package
 
+# HEL-1020: DuckDB's httpfs extension, over https and only with the sha256 pinned in pom.xml beside the DuckDB
+# version (was: plain http, unchecked, so anyone on the path could swap native code that runs in this process).
+FROM maven:3.9-eclipse-temurin-21 AS httpfs
+COPY backend-jvm/pom.xml backend-jvm/fetch-httpfs.sh /x/
+RUN sh /x/fetch-httpfs.sh /x/pom.xml /ext
+
 FROM eclipse-temurin:21-jre
 # Ship the base's security fixes, not the base as tagged: the runtime scan found openssl
 # CVE-2026-84782 (HIGH, fixed in 3.5.5-1ubuntu3.6) on eclipse-temurin:21-jre before the tag
@@ -47,12 +53,9 @@ RUN set -eu; ok=0; \
 RUN rm -f /usr/bin/pebble
 WORKDIR /app
 COPY --from=build /w/target/quarkus-app/ ./
-# DuckDB's httpfs extension is fetched at first INSTALL; place it in the
-# extension cache at BUILD time so the runtime never needs network access to
-# extensions.duckdb.org (version dir must match duckdb_jdbc in pom.xml)
-RUN mkdir -p /root/.duckdb/extensions/v1.1.3/linux_amd64 \
- && curl -fsSL http://extensions.duckdb.org/v1.1.3/linux_amd64/httpfs.duckdb_extension.gz \
-      | gunzip > /root/.duckdb/extensions/v1.1.3/linux_amd64/httpfs.duckdb_extension
+# DuckDB's httpfs extension is fetched at first INSTALL; place it in the extension cache at BUILD time so the
+# runtime never needs network access to extensions.duckdb.org. Checked against pom.xml in the httpfs stage above.
+COPY --from=httpfs /ext/ /root/.duckdb/extensions/
 EXPOSE 5400
 ENV QUARKUS_HTTP_PORT=5400 QUARKUS_HTTP_HOST=0.0.0.0
 CMD ["java", "-jar", "quarkus-run.jar"]
