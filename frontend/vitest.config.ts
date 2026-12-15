@@ -22,6 +22,7 @@ export default defineConfig({
         "src/**/*.test.{ts,tsx}",
         "src/test/**",
         "src/main.tsx",
+        "src/monacoSetup.ts",   // browser-only wiring (workers); covered by the Playwright e2e
         "src/vite-env.d.ts",
         "src/**/*.d.ts",
       ],

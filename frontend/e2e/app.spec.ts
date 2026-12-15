@@ -146,3 +146,68 @@ test("deleting a saved virtual dataset issues the DELETE", async ({ page }) => {
   await page.getByTitle("delete").click();
   await expect.poll(() => deleted).toContain("v_aabbccddeeff001122");
 });
+
+// HEL-1019: the editor is bundled. Before, @monaco-editor/react fetched Monaco from cdn.jsdelivr.net at
+// runtime. Every request to another host is refused here and recorded, so the editor must load, highlight
+// and complete from our own bundle alone (as on a LAN without the uplink).
+test("HEL-1019: the SQL editor loads, highlights and completes with every outside host refused", async ({ page }) => {
+  const outside: string[] = [];
+  await page.route("**/*", (r) => {
+    const host = new URL(r.request().url()).hostname;
+    if (host === "localhost" || host === "127.0.0.1") return r.fallback();
+    outside.push(r.request().url());
+    return r.abort();
+  });
+  await mockApi(page);
+  await page.goto("/queryskiff/");
+  const lines = page.locator(".monaco-editor .view-lines");
+  await expect(lines).toContainText("SELECT", { timeout: 15_000 });
+
+  // SQL highlighting: the keyword is coloured apart from the table name
+  // a token's span may carry the space before it (Monaco merges same-class runs: "\u00a0data"), so allow it
+  const color = (text: string) => lines.locator("span span", { hasText: new RegExp(`^\\s*${text}\\s*$`) }).first()
+    .evaluate((el) => getComputedStyle(el).color);
+  expect(await color("SELECT")).not.toBe(await color("data"));
+
+  // completion: typing a prefix and asking for suggestions opens the suggest widget with a match
+  await lines.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("\nSEL");
+  await page.keyboard.press("Control+Space");
+  const suggest = page.locator(".monaco-editor .suggest-widget");
+  await expect(suggest).toBeVisible();
+  await expect(suggest).toContainText("SELECT");
+
+  expect(outside, `requests to outside hosts: ${outside.join(", ")}`).toEqual([]);
+});
+
+// HEL-1019 (SM review): Monaco sanitizes the markdown it renders (hovers, completion details) through
+// domSanitize, whose DOMPurify the build swaps for the pinned package. Prove the swapped copy works WITH
+// Monaco's code: a hover whose markdown carries formatting and a known bypass-style payload must render the
+// formatting and leave the payload inert. The test alone exposes the API (MonacoEnvironment.globalAPI).
+test("HEL-1019: a markdown hover renders through the pinned DOMPurify and a payload in it stays inert", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { MonacoEnvironment: object }).MonacoEnvironment = { globalAPI: true };
+  });
+  await mockApi(page);
+  await page.goto("/queryskiff/");
+  const lines = page.locator(".monaco-editor .view-lines");
+  await expect(lines).toContainText("SELECT", { timeout: 15_000 });
+  await page.evaluate(() => {
+    const m = (window as unknown as { monaco: typeof import("monaco-editor") }).monaco;
+    m.languages.registerHoverProvider("sql", {
+      provideHover: (model, pos) => {
+        const w = model.getWordAtPosition(pos);
+        if (!w || w.word !== "data") return null;
+        return { contents: [{ supportHtml: true, value:
+          "**HOVER-BOLD** <img src=x onerror=\"window.__hel1019=1\"><svg><script>window.__hel1019=2</script></svg>" }] };
+      },
+    });
+  });
+  await lines.locator("span span", { hasText: /^\s*data\s*$/ }).first().hover();   // see the editor test
+  const hover = page.locator(".monaco-hover");
+  await expect(hover.locator("strong", { hasText: "HOVER-BOLD" })).toBeVisible();
+  await page.waitForTimeout(500);                              // an onerror would have fired by now
+  expect(await page.evaluate(() => (window as unknown as { __hel1019?: number }).__hel1019)).toBeUndefined();
+  expect(await hover.locator("script, [onerror]").count()).toBe(0);
+});
